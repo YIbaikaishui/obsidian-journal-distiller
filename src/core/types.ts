@@ -1,3 +1,6 @@
+/** Where the model is reached from: an HTTP endpoint or the local claude CLI. */
+export type BackendKind = "http" | "cli";
+
 export type ChatRole = "system" | "user" | "assistant";
 
 export interface ChatMessage {

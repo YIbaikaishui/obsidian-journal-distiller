@@ -1,13 +1,17 @@
-import { Notice, Plugin, Vault, normalizePath, requestUrl } from "obsidian";
+import { Notice, Platform, Plugin, Vault, normalizePath, requestUrl } from "obsidian";
 import { normalizeFolder } from "./core/digest";
 import type { Writer } from "./core/digest";
 import { NoDailyNotesError, runDistillation, selectDailyNotes } from "./core/distiller";
 import type { HttpPost } from "./core/llm";
 import { requestCompletion } from "./core/llm";
+import { loadChildProcess, messagesToPrompt, requestCliCompletion } from "./core/cli";
+import { preflightMessage } from "./core/preflight";
 import { toIsoDate } from "./core/dates";
+import type { ChatMessage } from "./core/types";
 import {
   DEFAULT_SETTINGS,
   JournalDistillerSettingTab,
+  normalizeBackend,
 } from "./settings";
 import type { DistillerSettings } from "./settings";
 
@@ -17,23 +21,14 @@ function errorMessage(error: unknown): string {
   return String(error);
 }
 
-function preflightMessage(settings: DistillerSettings): string | null {
-  if (!settings.baseUrl.trim()) return "set an API base URL in settings.";
-  if (!settings.apiKey.trim()) return "set an API key in settings.";
-  if (!settings.model.trim()) return "set a model name in settings.";
-  if (!Number.isInteger(settings.lookbackDays) || settings.lookbackDays < 1) {
-    return "lookback days must be a positive whole number.";
-  }
-  try {
-    const daily = normalizeFolder(settings.dailyNotesFolder);
-    const output = normalizeFolder(settings.outputFolder);
-    if (daily.toLowerCase() === output.toLowerCase()) {
-      return "the output folder must differ from the daily notes folder.";
-    }
-  } catch (error) {
-    return errorMessage(error);
-  }
-  return null;
+interface DesktopWindow {
+  require?: (moduleName: string) => unknown;
+}
+
+/** Electron exposes CommonJS `require` on the desktop renderer only. */
+function desktopRequire(): ((moduleName: string) => unknown) | undefined {
+  const req = (window as unknown as DesktopWindow).require;
+  return typeof req === "function" ? req.bind(window) : undefined;
 }
 
 function vaultWriter(vault: Vault): Writer {
@@ -82,6 +77,7 @@ export default class JournalDistillerPlugin extends Plugin {
   async loadSettings(): Promise<void> {
     const loaded = (await this.loadData()) as Partial<DistillerSettings> | null;
     const merged = Object.assign({}, DEFAULT_SETTINGS, loaded ?? {});
+    merged.backend = normalizeBackend(merged.backend);
     const days = Number(merged.lookbackDays);
     merged.lookbackDays =
       Number.isFinite(days) && days >= 1 && days <= 365
@@ -96,19 +92,28 @@ export default class JournalDistillerPlugin extends Plugin {
 
   private async distillRecentNotes(): Promise<void> {
     if (this.running) {
-      new Notice("Journal Distiller is already running.");
+      new Notice("Journal Distiller 正在运行，请稍候。");
       return;
     }
 
     const settings = this.settings;
+
+    if (settings.backend === "cli" && !Platform.isDesktopApp) {
+      new Notice(
+        "本地模型后端只能在桌面版 Obsidian 中使用：请在桌面版运行，或把后端改回 HTTP 接口。",
+        10_000,
+      );
+      return;
+    }
+
     const problem = preflightMessage(settings);
     if (problem) {
-      new Notice(`Journal Distiller: ${problem}`, 10_000);
+      new Notice(`Journal Distiller：${problem}`, 10_000);
       return;
     }
 
     this.running = true;
-    const notice = new Notice("Journal Distiller: collecting daily notes…", 0);
+    const notice = new Notice("Journal Distiller：正在收集日记…", 0);
 
     try {
       const today = toIsoDate(new Date());
@@ -122,13 +127,13 @@ export default class JournalDistillerPlugin extends Plugin {
       if (!files.length) {
         notice.hide();
         new Notice(
-          `Journal Distiller: no daily notes in "${settings.dailyNotesFolder}" for the last ${settings.lookbackDays} day(s).`,
+          `Journal Distiller：在「${settings.dailyNotesFolder}」中没有找到最近 ${settings.lookbackDays} 天的日记。`,
           10_000,
         );
         return;
       }
 
-      notice.setMessage(`Reading ${files.length} daily note(s)…`);
+      notice.setMessage(`正在读取 ${files.length} 篇日记…`);
       const notes = [];
       for (const file of files) {
         notes.push({
@@ -140,20 +145,37 @@ export default class JournalDistillerPlugin extends Plugin {
 
       await ensureFolder(this.app.vault, settings.outputFolder);
 
-      notice.setMessage(
-        `Asking ${settings.model} to distill ${notes.length} note(s)…`,
-      );
-
-      const post: HttpPost = async (url, request) => {
-        const response = await requestUrl({
-          url,
-          method: "POST",
-          headers: request.headers,
-          body: request.body,
-          throw: false,
-        });
-        return { status: response.status, text: response.text };
-      };
+      let generate: (messages: ChatMessage[]) => Promise<string>;
+      if (settings.backend === "cli") {
+        notice.setMessage(`正在调用本地模型（claude CLI）蒸馏 ${notes.length} 篇日记…`);
+        const spawn = loadChildProcess(desktopRequire()).spawn;
+        generate = (messages) =>
+          requestCliCompletion({
+            spawn,
+            prompt: messagesToPrompt(messages),
+            model: settings.model,
+          });
+      } else {
+        notice.setMessage(`正在请求 ${settings.model} 蒸馏 ${notes.length} 篇日记…`);
+        const post: HttpPost = async (url, request) => {
+          const response = await requestUrl({
+            url,
+            method: "POST",
+            headers: request.headers,
+            body: request.body,
+            throw: false,
+          });
+          return { status: response.status, text: response.text };
+        };
+        generate = (messages) =>
+          requestCompletion({
+            post,
+            baseUrl: settings.baseUrl,
+            apiKey: settings.apiKey,
+            model: settings.model,
+            messages,
+          });
+      }
 
       const result = await runDistillation({
         notes,
@@ -164,32 +186,25 @@ export default class JournalDistillerPlugin extends Plugin {
           lookbackDays: settings.lookbackDays,
           promptTemplate: settings.promptTemplate,
         },
-        generate: (messages) =>
-          requestCompletion({
-            post,
-            baseUrl: settings.baseUrl,
-            apiKey: settings.apiKey,
-            model: settings.model,
-            messages,
-          }),
+        generate,
         writer: vaultWriter(this.app.vault),
       });
 
       notice.hide();
-      const action = result.mode === "append" ? "Appended to" : "Saved";
+      const action = result.mode === "append" ? "追加到" : "保存为";
       new Notice(
-        `Journal Distiller: ${action} ${result.path} · ${result.themeCount} theme(s), ${result.todoCount} todo(s), ${result.insightCount} insight(s) from ${result.usedNotes} note(s).`,
+        `Journal Distiller：已${action} ${result.path} · ${result.themeCount} 个主题、${result.todoCount} 条待办、${result.insightCount} 条心得，来自 ${result.usedNotes} 篇日记。`,
         10_000,
       );
       if (result.usedFallback) {
         new Notice(
-          "Journal Distiller: the model reply was not valid JSON, so its raw text was saved. Try a model with stronger JSON output.",
+          "Journal Distiller：模型返回的不是有效 JSON，已按原文保存。建议换用 JSON 输出更稳定的模型。",
           10_000,
         );
       }
     } catch (error) {
       notice.hide();
-      new Notice(`Journal Distiller failed: ${errorMessage(error)}`, 12_000);
+      new Notice(`Journal Distiller 失败：${errorMessage(error)}`, 12_000);
       console.error("[journal-distiller] distillation failed", error);
     } finally {
       this.running = false;
