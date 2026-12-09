@@ -120,14 +120,13 @@ export interface CompletionInput {
 
 /**
  * Call an OpenAI-compatible /chat/completions endpoint and return the
- * assistant text. The API key is only ever placed in the Authorization
- * header; it is never logged or included in thrown errors.
+ * assistant text. The API key is optional: when it is empty no Authorization
+ * header is sent, so unauthenticated local gateways work. A non-empty key is
+ * only ever placed in the Authorization header; it is never logged or
+ * included in thrown errors.
  */
 export async function requestCompletion(input: CompletionInput): Promise<string> {
   const apiKey = (input.apiKey ?? "").trim();
-  if (!apiKey) {
-    throw new LlmError("API key is not configured.");
-  }
 
   const url = normalizeChatUrl(input.baseUrl);
   const body = buildChatRequestBody({
@@ -136,13 +135,15 @@ export async function requestCompletion(input: CompletionInput): Promise<string>
     temperature: input.temperature,
   });
 
+  const headers: Record<string, string> = { "Content-Type": "application/json" };
+  if (apiKey) {
+    headers.Authorization = `Bearer ${apiKey}`;
+  }
+
   let result: HttpResult;
   try {
     result = await input.post(url, {
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${apiKey}`,
-      },
+      headers,
       body,
     });
   } catch (error) {

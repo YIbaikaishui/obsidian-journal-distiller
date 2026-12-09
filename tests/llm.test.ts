@@ -102,12 +102,26 @@ describe("requestCompletion", () => {
     expect(JSON.parse(request.body).model).toBe("m");
   });
 
-  it("fails before calling out when the key is missing", async () => {
-    const post = vi.fn();
-    await expect(
-      requestCompletion({ post, baseUrl: "https://x/v1", apiKey: "  ", model: "m", messages }),
-    ).rejects.toThrow(/API key/);
-    expect(post).not.toHaveBeenCalled();
+  it("posts without an Authorization header when the key is empty", async () => {
+    const post = vi.fn().mockResolvedValue({
+      status: 200,
+      text: JSON.stringify({ choices: [{ message: { content: "local ok" } }] }),
+    });
+
+    const result = await requestCompletion({
+      post,
+      baseUrl: "http://127.0.0.1:3425/v1",
+      apiKey: "   ",
+      model: "m",
+      messages,
+    });
+
+    expect(result).toBe("local ok");
+    expect(post).toHaveBeenCalledTimes(1);
+    const [url, request] = post.mock.calls[0];
+    expect(url).toBe("http://127.0.0.1:3425/v1/chat/completions");
+    expect(request.headers).toEqual({ "Content-Type": "application/json" });
+    expect(request.headers.Authorization).toBeUndefined();
   });
 
   it("reports HTTP failures without leaking the key", async () => {
