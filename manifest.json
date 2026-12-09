@@ -1,0 +1,9 @@
+{
+  "id": "journal-distiller",
+  "name": "Journal Distiller",
+  "version": "0.1.0",
+  "minAppVersion": "1.5.0",
+  "description": "Distill recent daily notes into themed digests (key facts, todos, reusable insights) with an OpenAI-compatible model.",
+  "author": "macmini",
+  "isDesktopOnly": false
+}

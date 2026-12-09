@@ -1,0 +1,22 @@
+/* Journal Distiller */
+
+.journal-distiller-setting-warning {
+  color: var(--text-warning);
+  font-size: var(--font-ui-small);
+  margin-top: 4px;
+}
+
+.journal-distiller-prompt-template textarea {
+  width: 100%;
+  min-height: 260px;
+  font-family: var(--font-monospace);
+  font-size: var(--font-ui-small);
+  line-height: 1.5;
+}
+
+.journal-distiller-actions {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+  margin-top: 8px;
+}
