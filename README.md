@@ -1,3 +1,5 @@
+<img src="assets/readme/hero.svg" width="100%" alt="Journal Distiller: daily notes distilled into one dated digest">
+
 # Journal Distiller
 
 An Obsidian community plugin that reads your recent daily notes and distills them into one dated digest. Two backends are supported:

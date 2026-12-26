@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 240" width="1200" height="240" role="img" aria-label="Journal Distiller: daily notes distilled into one dated digest">
+  <defs>
+    <linearGradient id="fade" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#A78BFA" stop-opacity="0.16"/>
+      <stop offset="1" stop-color="#A78BFA" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+  <rect width="1200" height="240" fill="#0B1220"/>
+  <rect x="0" y="0" width="1200" height="240" fill="url(#fade)"/>
+  <rect x="0" y="237" width="1200" height="3" fill="#A78BFA" opacity="0.7"/>
+
+  <text x="56" y="86" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="46" font-weight="700" fill="#E8EFFA">Journal Distiller</text>
+  <text x="58" y="128" font-family="ui-sans-serif, -apple-system, Segoe UI, Helvetica, Arial, sans-serif" font-size="20" fill="#93A4BF">Daily notes in, one themed digest out.</text>
+  <text x="58" y="186" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="20" fill="#A78BFA">backend: local claude -p  |  http endpoint</text>
+
+  <rect x="716" y="36" width="436" height="168" rx="16" fill="#111A2E" stroke="#22304A" stroke-width="1.5"/>
+  <g>
+    <text x="748" y="62" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="20" fill="#7F92AE">themes</text>
+    <text x="748" y="84" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="24" fill="#DCE7F7">key facts &middot; progress</text>
+  </g>
+  <g>
+    <text x="748" y="110" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="20" fill="#7F92AE">carry-over</text>
+    <text x="748" y="132" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="24" fill="#DCE7F7">todos &middot; open promises</text>
+  </g>
+  <g>
+    <text x="748" y="158" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="20" fill="#7F92AE">output</text>
+    <text x="748" y="180" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="24" fill="#DCE7F7">2026-12-26-digest.md</text>
+  </g>
+</svg>
